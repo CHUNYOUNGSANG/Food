@@ -30,6 +30,16 @@ public interface PostLikeRepository extends JpaRepository<PostLike, Long> {
     Optional<PostLike> findByMemberIdAndPostId(Long memberId, Long postId);
 
     /**
+     * 회원의 게시글 좋아요 삭제. 지운 행 수를 반환한다.
+     * 조회 후 삭제하면 동시 취소 요청이 둘 다 "삭제 성공"으로 처리되므로,
+     * DELETE 의 영향받은 행 수(0 또는 1)로 실제로 지운 요청 하나만 가려낸다.
+     * @return 삭제된 행 수
+     */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("DELETE FROM PostLike pl WHERE pl.member.id = :memberId AND pl.post.id = :postId")
+    int deleteLike(@Param("memberId") Long memberId, @Param("postId") Long postId);
+
+    /**
      * 특정 게시글의 좋아요 개수 조회
      * @param postId
      * @return 좋아요 개수
