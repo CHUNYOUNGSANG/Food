@@ -3,10 +3,13 @@ name: Deploy to AWS
 on:
   push:
     branches: [ develop ]
+  pull_request:
+    branches: [ develop ]
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
+# AWS 배포 단계는 저장소 변수 DEPLOY_ENABLED=true 일 때만 실행된다 (AWS 자격 증명 갱신 전까지 빌드 · 테스트만)
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -27,6 +30,7 @@ jobs:
           cp build/libs/*-SNAPSHOT.jar app.jar
 
       - name: Configure AWS credentials
+        if: vars.DEPLOY_ENABLED == 'true' && github.event_name == 'push'
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -34,15 +38,18 @@ jobs:
           aws-region: ${{ secrets.AWS_REGION }}
 
       - name: Login to ECR
+        if: vars.DEPLOY_ENABLED == 'true' && github.event_name == 'push'
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
       - name: Build and push image to ECR
+        if: vars.DEPLOY_ENABLED == 'true' && github.event_name == 'push'
         run: |
           docker build -t ${{ secrets.ECR_REPOSITORY }}:latest .
           docker push ${{ secrets.ECR_REPOSITORY }}:latest
 
       - name: Deploy to EC2
+        if: vars.DEPLOY_ENABLED == 'true' && github.event_name == 'push'
         uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.EC2_HOST }}
