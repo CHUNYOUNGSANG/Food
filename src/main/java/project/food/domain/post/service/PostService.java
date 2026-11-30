@@ -26,6 +26,7 @@ import project.food.domain.tag.entity.Tag;
 import project.food.domain.tag.repository.TagRepository;
 import project.food.domain.like.commentlike.repository.CommentLikeRepository;
 import project.food.domain.like.postlike.repository.PostLikeRepository;
+import project.food.global.common.AfterCommit;
 import project.food.global.exception.CustomException;
 import project.food.global.exception.ErrorCode;
 import project.food.global.file.dto.UploadedFileInfo;
@@ -172,8 +173,9 @@ public class PostService {
                     return new CustomException(ErrorCode.POST_NOT_FOUND);
                 });
 
-        // 조회수 Redis INCR (DB UPDATE 없이 Redis에서 관리)
-        long viewCount = postCountService.incrementViewCount(postId);
+        // 조회수: Redis 에 증가분만 기록하고(DB UPDATE 없음) ViewCountFlusher 가 주기적으로 DB 에 더한다.
+        // 화면 값 = DB 에 반영된 조회수 + 아직 반영 안 된 증가분
+        long viewCount = post.getViewCount() + postCountService.incrementViewCount(postId);
 
         log.info("게시글 상세 조회 완료: postId={}, title={}, viewCount={}",
                 postId, post.getTitle(), viewCount);
@@ -336,9 +338,11 @@ public class PostService {
 
         postRepository.delete(post);  // 게시글 삭제 (댓글 cascade 삭제)
 
-        // Redis 카운터 제거
-        postCountService.deleteViewCount(postId);
-        postCountService.deleteLikeCount(postId);
+        // Redis 카운터 제거 (삭제가 커밋된 뒤에만)
+        AfterCommit.run(() -> {
+            postCountService.deleteViewCount(postId);
+            postCountService.evictLikeCount(postId);
+        });
 
         log.info("게시글 삭제 완료: postId={}, memberId={}, deletedImages={}",
                 postId, memberId, filePaths.size());

@@ -30,6 +30,14 @@ public interface CommentLikeRepository extends JpaRepository<CommentLike, Long> 
     Optional<CommentLike> findByMemberIdAndCommentId(Long memberId, Long commentId);
 
     /**
+     * 회원의 댓글 좋아요 삭제. 영향받은 행 수로 동시 취소 중 실제로 지운 요청 하나만 성공시킨다.
+     * @return 삭제된 행 수
+     */
+    @Modifying
+    @Query("DELETE FROM CommentLike cl WHERE cl.member.id = :memberId AND cl.comment.id = :commentId")
+    int deleteLike(@Param("memberId") Long memberId, @Param("commentId") Long commentId);
+
+    /**
      * 특정 댓글의 좋아요 개수 조회
      * @param commentId
      * @return 좋아요 개수

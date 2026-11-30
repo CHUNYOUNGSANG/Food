@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.UUID;
 
 @Slf4j
 @Component
@@ -39,7 +40,10 @@ public class JwtTokenProvider {
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + expiration);
 
+        // jti: iat 은 초 단위라, 같은 초에 발급한 토큰이 jti 없이는 같은 문자열이 된다.
+        // 그러면 Refresh Token 을 교체해도 이전 토큰과 새 토큰이 같아 재사용을 막을 수 없다.
         JwtBuilder builder = Jwts.builder()
+                .id(UUID.randomUUID().toString())
                 .subject(String.valueOf(memberId))
                 .issuedAt(now)
                 .expiration(expiryDate);

@@ -2,6 +2,7 @@ package project.food.domain.like.commentlike.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import project.food.domain.comment.entity.Comment;
@@ -58,7 +59,13 @@ public class CommentLikeService {
                 .comment(comment)
                 .build();
 
-        CommentLike saveLike = commentLikeRepository.save(commentLike);
+        // 동시 요청은 위 중복 확인을 함께 통과할 수 있다. 유니크 제약 위반은 "이미 좋아요"로 응답한다.
+        CommentLike saveLike;
+        try {
+            saveLike = commentLikeRepository.saveAndFlush(commentLike);
+        } catch (DataIntegrityViolationException e) {
+            throw new CustomException(ErrorCode.ALREADY_LIKED);
+        }
 
         log.info("댓글 좋아요 추가 완료: likeId = {}, memberId = {}, commentId = {}",
                 saveLike.getId(), memberId, commentId);
@@ -76,16 +83,12 @@ public class CommentLikeService {
     public void removeLike(Long memberId, Long commentId) {
         log.info("댓글 좋아요 취소: memberId = {}, commentId = {}", memberId, commentId);
 
-        // 좋아요 조회
-        CommentLike commentLike = commentLikeRepository
-                .findByMemberIdAndCommentId(memberId, commentId)
-                .orElseThrow(() -> new CustomException(ErrorCode.LIKE_NOT_FOUND));
+        // DELETE 의 영향받은 행 수로 판정 (동시 취소 시 한 요청만 성공)
+        if (commentLikeRepository.deleteLike(memberId, commentId) == 0) {
+            throw new CustomException(ErrorCode.LIKE_NOT_FOUND);
+        }
 
-        // 좋아요 삭제
-        commentLikeRepository.delete(commentLike);
-
-        log.info("댓글 좋아요 취소 완료: likeId = {}, memberId = {}, commentId = {}",
-                commentLike.getId(), memberId, commentId);
+        log.info("댓글 좋아요 취소 완료: memberId = {}, commentId = {}", memberId, commentId);
     }
 
     /**

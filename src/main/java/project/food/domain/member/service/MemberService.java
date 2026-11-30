@@ -121,19 +121,18 @@ public class MemberService {
         }
         Long memberId = jwtTokenProvider.getMemberIdFromToken(requestDto.getRefreshToken());
 
-        // Redis에 저장된 토큰과 일치하는지 검증 (탈취된 토큰 방어)
-        if (!refreshTokenService.isValid(memberId, requestDto.getRefreshToken())) {
-            throw new CustomException(ErrorCode.INVALID_TOKEN);
-        }
-
         Member member = memberRepository.findById(memberId).orElseThrow(() -> new CustomException(ErrorCode.MEMBER_NOT_FOUND));
 
         String accessToken = jwtTokenProvider.createAccessToken(member.getId(), member.getEmail(), member.getRole().getKey());
 
         String refreshToken = jwtTokenProvider.createRefreshToken(memberId, member.getRole().getKey());
 
-        // 새 Refresh Token으로 Redis 갱신
-        refreshTokenService.save(memberId, refreshToken);
+        // Redis 에 저장된 토큰이 요청 토큰과 같을 때만 새 토큰으로 교체 (확인 + 교체를 원자적으로).
+        // 이미 한 번 쓰인 토큰 · 로그아웃된 토큰 · 동시에 들어온 중복 요청은 여기서 거부된다.
+        if (!refreshTokenService.rotate(memberId, requestDto.getRefreshToken(), refreshToken)) {
+            log.warn("Refresh Token 재사용 또는 무효 토큰: memberId = {}", memberId);
+            throw new CustomException(ErrorCode.INVALID_TOKEN);
+        }
 
         log.info("토큰 재발급 완료 : memberId = {}", memberId);
 
