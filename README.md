@@ -26,31 +26,6 @@
 
 전체 API 49개는 [API 명세](#api-명세)와 Swagger UI(`/swagger-ui/index.html`)에서 볼 수 있습니다.
 
-**실행 화면**
-
-<table>
-  <tr>
-    <th>메인 페이지</th>
-    <th>리뷰 목록</th>
-    <th>리뷰 작성</th>
-  </tr>
-  <tr>
-    <td><img src="docs/images/main.png" width="280" alt="메인 페이지"></td>
-    <td><img src="docs/images/post-list.png" width="280" alt="리뷰 목록"></td>
-    <td><img src="docs/images/post-create.png" width="280" alt="리뷰 작성"></td>
-  </tr>
-  <tr>
-    <th>카카오 로그인</th>
-    <th>맛집 상세</th>
-    <th>마이페이지</th>
-  </tr>
-  <tr>
-    <td><img src="docs/images/kakao-login.png" width="280" alt="카카오 로그인"></td>
-    <td><img src="docs/images/restaurant-detail.png" width="280" alt="맛집 상세"></td>
-    <td><img src="docs/images/my-page.png" width="280" alt="마이페이지"></td>
-  </tr>
-</table>
-
 ## 기술 스택
 
 | 분야 | 기술 |
@@ -70,20 +45,20 @@
 
 | 구성 | 역할 |
 |---|---|
-| 프론트엔드 | 정적 웹 페이지(`fineeat.kro.kr`). API 서버를 HTTPS 도메인으로 호출합니다 (CORS 허용 오리진 설정) |
-| Spring Boot 앱 (EC2) | REST API. Docker 컨테이너로 실행됩니다 |
+| 프론트엔드 | Vanilla JS · Bootstrap 5 정적 페이지를 S3 에서 호스팅. REST API 를 JWT Bearer 토큰으로 호출합니다 (CORS 허용 오리진 설정) |
+| Spring Boot 앱 (EC2) | Docker 컨테이너(:8080). JWT 필터(Spring Security)를 거쳐 member · post · comment · restaurant · tag · like API 를 처리합니다 |
 | MySQL (RDS) | 회원 · 맛집 · 리뷰 · 댓글 · 태그 · 좋아요의 원본 데이터 |
-| Redis | Refresh Token(TTL), 조회수 증가분 버퍼, 맛집 · 게시글 목록 캐시 |
+| Redis | Refresh Token(TTL), 조회수 증가분, 좋아요 수 · 목록 캐시. `ViewCountFlusher` 가 1분마다 조회수 증가분을 GETDEL 로 꺼내 DB 에 반영합니다 |
 | S3 | 리뷰 이미지(`post/`), 프로필 이미지(`profile/`), 맛집 대표 이미지 |
 | 카카오 | Local API(맛집 검색 · 동기화), Geo, OAuth(소셜 로그인) |
 | 네이버 | 이미지 검색으로 맛집 대표 이미지를 찾아 S3 에 저장 |
-| GitHub Actions | `develop` 푸시 시 빌드(테스트 포함) → Docker 이미지 → ECR 푸시 → EC2 컨테이너 교체 |
+| GitHub Actions | `develop` 푸시 시 테스트 · 빌드 → Docker 이미지 ECR 푸시 → EC2 에서 pull 후 컨테이너 교체 |
 
 ## ERD
 
 ![ERD](docs/images/erd.png)
 
-- **계층형 댓글**: `comment.parent_comment_id` 자기참조 + 논리 삭제(`deleted`).
+- **계층형 댓글**: `comments.parent_comment_id` 자기참조 + 논리 삭제(`deleted`).
 - **게시글-태그 다대다**: `post_tag` 연결 테이블.
 - **좋아요 중복 방지**: `post_like` · `comment_like` 에 (member_id, 대상 id) 유니크 키.
 
@@ -317,4 +292,4 @@ Docker 가 켜져 있으면 MySQL 8.4 · Redis 7 컨테이너가 자동으로 �
 
 ### 배포
 
-`develop` 브랜치에 푸시하면 GitHub Actions(`.github/workflows/deploy.yml`)가 빌드 → ECR 푸시 → EC2 배포를 진행합니다. DB · JWT · AWS · 카카오 키는 GitHub Secrets 와 환경 변수로 주입합니다 (`docker-compose.yml` 참고).
+`develop` 브랜치에 푸시하면 GitHub Actions(`.github/workflows/deploy.yml`)가 빌드 → ECR 푸시 → EC2 배포를 진행합니다. AWS 배포 단계는 저장소 변수 `DEPLOY_ENABLED=true` 일 때만 실행되고, 없으면 빌드 · 테스트만 합니다. DB · JWT · AWS · 카카오 키는 GitHub Secrets 와 환경 변수로 주입합니다 (`docker-compose.yml` 참고).

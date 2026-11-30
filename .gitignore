@@ -60,3 +60,4 @@ CLAUDE.md
 *.png
 *.gif
 *.webp
+!/docs/images/*.png
