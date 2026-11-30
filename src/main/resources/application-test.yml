@@ -1,4 +1,6 @@
 spring:
+  cache:
+    type: none
   datasource:
     url: jdbc:h2:mem:testdb;MODE=MYSQL
     driver-class-name: org.h2.Driver
@@ -14,19 +16,38 @@ spring:
         format_sql: true
   cloud:
     aws:
-          credentials:
-            access-key: test-access-key
-            secret-key: test-secret-key
-          s3:
-            bucket: test-bucket
-          region:
-            static: ap-northeast-2
+      credentials:
+        access-key: test-access-key
+        secret-key: test-secret-key
+      s3:
+        bucket: test-bucket
+      region:
+        static: ap-northeast-2
+      stack:
+        auto: false
 
 server:
   port: 8081
   error:
     include-message: always
     include-binding-errors: always
+
+cors:
+  allowed-origins: http://localhost:5500
+
+kakao:
+  api:
+    key: test-kakao-key
+  oauth:
+    redirect-uri: http://localhost:8080/oauth/kakao/callback
+
+naver:
+  api:
+    client-id: test-naver-client-id
+    client-secret: test-naver-client-secret
+
+jwt:
+  secret: test-secret-key-for-jwt-must-be-at-least-32-characters
 
 admin:
   email: admin@test.com

@@ -2,6 +2,7 @@ package project.food.domain.like.postlike.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import project.food.domain.member.entity.Member;
@@ -12,8 +13,10 @@ import project.food.domain.like.postlike.dto.PostLikeCountDTO;
 import project.food.domain.like.postlike.dto.PostLikeResponseDto;
 import project.food.domain.like.postlike.entity.PostLike;
 import project.food.domain.like.postlike.repository.PostLikeRepository;
+import project.food.global.common.AfterCommit;
 import project.food.global.exception.CustomException;
 import project.food.global.exception.ErrorCode;
+import project.food.global.redis.PostCountService;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -27,6 +30,7 @@ public class PostLikeService {
     private final PostLikeRepository postLikeRepository;
     private final MemberRepository memberRepository;
     private final PostRepository postRepository;
+    private final PostCountService postCountService;
 
     /**
      * 좋아요 추가
@@ -46,19 +50,27 @@ public class PostLikeService {
         Post post = postRepository.findById(postId)
                 .orElseThrow(() -> new CustomException(ErrorCode.POST_NOT_FOUND));
 
-        // 좋아요 여부 확인
+        // 좋아요 여부 확인 (대부분의 중복은 여기서 걸러진다)
         if (postLikeRepository.existsByMemberIdAndPostId(memberId, postId)) {
             throw new CustomException(ErrorCode.ALREADY_LIKED);
         }
-        
+
         // 좋아요 생성 및 저장
         PostLike postLike = PostLike.builder()
                 .member(member)
                 .post(post)
                 .build();
 
-        PostLike savedLike = postLikeRepository.save(postLike);
-        
+        // 동시 요청은 위 확인을 함께 통과할 수 있다. 최종 판정은 (member_id, post_id) 유니크 제약이 하고,
+        // 위반은 500 이 아닌 "이미 좋아요" 로 응답한다.
+        PostLike savedLike;
+        try {
+            savedLike = postLikeRepository.saveAndFlush(postLike);
+        } catch (DataIntegrityViolationException e) {
+            throw new CustomException(ErrorCode.ALREADY_LIKED);
+        }
+        AfterCommit.run(() -> postCountService.evictLikeCount(postId));
+
         log.info("좋아요 추가 완료: likeId = {}", savedLike.getId());
 
         return PostLikeResponseDto.simple(savedLike);
@@ -73,14 +85,13 @@ public class PostLikeService {
     public void removeLike(Long memberId, Long postId) {
         log.info("좋아요 취소: memberId = {}, postId = {}", memberId, postId);
 
-        // 좋아요 조회
-        PostLike postLike = postLikeRepository.findByMemberIdAndPostId(memberId, postId)
-                .orElseThrow(() -> new CustomException(ErrorCode.LIKE_NOT_FOUND));
+        // 조회 후 삭제가 아니라 DELETE 의 영향받은 행 수로 판정 (동시 취소 시 한 요청만 성공)
+        if (postLikeRepository.deleteLike(memberId, postId) == 0) {
+            throw new CustomException(ErrorCode.LIKE_NOT_FOUND);
+        }
+        AfterCommit.run(() -> postCountService.evictLikeCount(postId));
 
-        // 좋아요 삭제
-        postLikeRepository.delete(postLike);
-
-        log.info("좋아요 취소 완료: likeId = {}", postLike.getId());
+        log.info("좋아요 취소 완료: memberId = {}, postId = {}", memberId, postId);
     }
 
     /**
@@ -120,8 +131,9 @@ public class PostLikeService {
             throw new CustomException(ErrorCode.POST_NOT_FOUND);
         }
 
-        // 좋아요 개수 조회
-        Long likeCount = postLikeRepository.countByPostId(postId);
+        // 좋아요 개수 조회 (Redis 우선, 없으면 DB에서 로드 후 Redis 초기화)
+        Long likeCount = postCountService.getLikeCount(postId,
+                () -> postLikeRepository.countByPostId(postId));
 
         // 사용자의 좋아요 여부 확인
         Boolean isLiked = false;

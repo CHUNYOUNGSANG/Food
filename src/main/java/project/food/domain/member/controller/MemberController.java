@@ -8,6 +8,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -82,6 +84,18 @@ public class MemberController {
     }
 
     /**
+     * 로그아웃
+     * POST /api/members/logout
+     */
+    @Operation(summary = "로그아웃", description = "Refresh Token을 무효화합니다.")
+    @ApiResponse(responseCode = "204", description = "로그아웃 성공")
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@AuthenticationPrincipal Long memberId) {
+        memberService.logout(memberId);
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
      * 전체 회원 목록 조회 (관리자 전용)
      * GET /api/members
      */
@@ -92,9 +106,10 @@ public class MemberController {
             @ApiResponse(responseCode = "403", description = "접근 권한 없음 (관리자만 접근 가능)")
     })
     @GetMapping
-    public ResponseEntity<List<MemberResponseDto>> getAllMembers() {
-        List<MemberResponseDto> members = memberService.getAllMembers();
-        return ResponseEntity.ok(members);
+    public ResponseEntity<Page<MemberResponseDto>> getAllMembers(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(memberService.getAllMembers(PageRequest.of(page, size)));
     }
 
     /**
@@ -128,8 +143,9 @@ public class MemberController {
     @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<MemberResponseDto> updateMember(
             @PathVariable Long id,
+            @AuthenticationPrincipal Long requesterId,
             @Valid @ModelAttribute MemberUpdateDto updateDto) {
-        MemberResponseDto responseDto = memberService.updateMember(id, updateDto);
+        MemberResponseDto responseDto = memberService.updateMember(id, requesterId, updateDto);
         return ResponseEntity.ok(responseDto);
     }
 
@@ -148,8 +164,9 @@ public class MemberController {
     @PutMapping("/{id}/password")
     public ResponseEntity<Void> updatePassword(
             @PathVariable Long id,
+            @AuthenticationPrincipal Long requesterId,
             @Valid @RequestBody PasswordChangeRequestDto requestDto) {
-        memberService.updatePassword(id, requestDto.getOldPassword(), requestDto.getNewPassword());
+        memberService.updatePassword(id, requesterId, requestDto.getOldPassword(), requestDto.getNewPassword());
         return ResponseEntity.ok().build();
     }
 

@@ -43,6 +43,7 @@ out/
 
 ### YAML ###
 .env
+.env.dev
 src/main/resources/application-secret.yml
 
 ### macOs ###
@@ -59,3 +60,4 @@ CLAUDE.md
 *.png
 *.gif
 *.webp
+!/docs/images/*.png
